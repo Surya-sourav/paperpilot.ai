@@ -62,7 +62,8 @@ class VisualExplanation(BaseModel):
 
 
 SYSTEM = """You are the Visual Explainer. Turn the excerpt of the paper "{title}" into a visual explanation for a smart reader new to the field.
-Rules: the Mermaid diagram must be syntactically valid; wrap every node label in double quotes; avoid parentheses outside quotes;
+Rules: the Mermaid diagram must be syntactically valid. Prefer `flowchart TD`. Give every node a short id and a quoted label,
+e.g. `A["Query"] --> B["Router (top-2 experts)"]`; never use a quoted string as a node id; avoid parentheses outside quotes;
 keep it to at most 12 nodes. Concepts are the 3-6 terms a newcomer must know. Steps walk through the mechanism in order.
 Only add a chart when the excerpt gives numbers that can be compared, using exactly those numbers."""
 
@@ -71,12 +72,84 @@ def _label(text: str, n: int = 48) -> str:
     return clip(re.sub(r"[\"`\[\]{}()<>|#;]", "", text), n)
 
 
+# A link/arrow at the end of a line prefix: `-->`, `---`, `==>`, `-.->`, `--o`, `<-->`, `~~~`, or `|edge text|`.
+_LINK_END = re.compile(r"(?:<?-{2,}[->ox]|<?={2,}[=>ox]|-\.+-?>?|~~~|\|)\s*$")
+_NODE_ID = re.compile(r"[A-Za-z0-9_\-]")
+
+
+def _repair_flowchart_line(line: str, ids: dict[str, str]) -> str:
+    """Models often write `"Question" --> "Router (top-2)"`: quoted strings used as node ids,
+    which Mermaid rejects. Give each such label an id: `q1["Question"] --> q2["Router (top-2)"]`.
+    Quotes inside shapes (`A["x"]`), edge labels (`-->|"x"|`, `-- "x" -->`) and
+    `subgraph "x"` are left alone."""
+    out: list[str] = []
+    depth = 0  # inside [ ( { shape brackets
+    in_pipe = False  # inside |edge text|
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if ch == '"':
+            end = line.find('"', i + 1)
+            if end == -1:
+                out.append(line[i:])
+                break
+            label = line[i + 1 : end]
+            prefix = "".join(out)
+            before = prefix.rstrip()
+            bare = (
+                depth == 0
+                and not in_pipe
+                and not (prefix and _NODE_ID.match(prefix[-1]))  # A"x" / part of an id
+                and not (prefix.endswith(">") and len(prefix) > 1 and _NODE_ID.match(prefix[-2]))  # A>"x"] shape
+                and (before == "" or before.endswith("&") or bool(_LINK_END.search(before)))
+            )
+            if bare:
+                node = ids.setdefault(label, f"q{len(ids) + 1}")
+                out.append(f'{node}["{label}"]')
+            else:
+                out.append(line[i : end + 1])
+            i = end + 1
+            continue
+        if ch in "[({":
+            depth += 1
+        elif ch in "])}" and depth > 0:
+            depth -= 1
+        elif ch == "|" and depth == 0:
+            in_pipe = not in_pipe
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+_UNQUOTED_SQUARE = re.compile(r"(\b[\w\-]+)\[(?![\[(/\\\"])([^\[\]\"]*?)\](?!\])")
+
+
+def repair_mermaid(code: str) -> str:
+    lines = code.splitlines()
+    if not lines or not lines[0].strip().startswith(("flowchart", "graph")):
+        return code
+    ids: dict[str, str] = {}
+    fixed = [lines[0]]
+    for line in lines[1:]:
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("%%", "classDef", "class ", "style ", "linkStyle", "click ", "subgraph", "end", "direction")):
+            fixed.append(line)
+            continue
+        line = _repair_flowchart_line(line, ids)
+        # A[Router (top-2)] -> A["Router (top-2)"]: unquoted labels with special characters break the parser.
+        line = _UNQUOTED_SQUARE.sub(
+            lambda m: f'{m.group(1)}["{m.group(2)}"]' if re.search(r"[()<>{}|#;:&,]", m.group(2)) else m.group(0), line
+        )
+        fixed.append(line)
+    return "\n".join(fixed)
+
+
 def sanitize_mermaid(code: str) -> str | None:
     code = re.sub(r"^```(?:mermaid)?\s*|\s*```$", "", code.strip())
     first = code.strip().splitlines()[0].strip() if code.strip() else ""
     if not first.startswith(MERMAID_STARTS) or len(code) > 4000:
         return None
-    return code.strip()
+    return repair_mermaid(code.strip())
 
 
 def numeric_chart(text: str) -> Chart | None:

@@ -69,7 +69,7 @@ Run the tests: `cd backend && pytest` (offline, no network needed; scholarly API
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PAPERPILOT_MODEL` | `offline` | `provider:model` for LangChain `init_chat_model`, e.g. `anthropic:claude-sonnet-4-5`, `openai:gpt-4.1`, `google_genai:gemini-2.5-pro`, `groq:llama-3.3-70b-versatile`, `ollama:qwen3:14b` |
+| `PAPERPILOT_MODEL` | `offline` | `provider:model` for LangChain `init_chat_model`, e.g. `anthropic:claude-sonnet-4-5`, `openai:gpt-4.1`, `google_genai:gemini-2.5-pro`, `groq:openai/gpt-oss-120b`, `ollama:qwen3:14b` |
 | `PAPERPILOT_FAST_MODEL` | = model | Cheaper model for routing and per-section summaries |
 | `PAPERPILOT_EMBEDDINGS` | unset | e.g. `openai:text-embedding-3-small` to add dense retrieval to BM25 |
 | `<PROVIDER>_API_KEY` | – | The key for the provider you chose |

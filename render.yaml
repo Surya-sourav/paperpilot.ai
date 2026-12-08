@@ -12,9 +12,9 @@ services:
     healthCheckPath: /api/health
     autoDeployTrigger: commit
     envVars:
-      - key: PAPERPILOT_MODEL          # "offline" works with no key; e.g. anthropic:claude-sonnet-4-5
+      - key: PAPERPILOT_MODEL          # "offline" works with no key; e.g. groq:openai/gpt-oss-120b (+ GROQ_API_KEY)
         value: offline
-      - key: PAPERPILOT_FAST_MODEL     # optional cheaper model for routing/map steps
+      - key: PAPERPILOT_FAST_MODEL     # optional cheaper model for routing/map steps, e.g. groq:openai/gpt-oss-20b
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false

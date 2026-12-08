@@ -3,7 +3,9 @@ pass over the user's selection."""
 
 from __future__ import annotations
 
+import asyncio
 import operator
+import weakref
 from typing import Annotated, TypedDict
 
 from langchain_core.messages import AIMessage
@@ -12,6 +14,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 from pydantic import BaseModel, Field
 
+from ..config import get_settings
 from ..llm import get_llm
 from ..store import get_store
 from .heuristics import clip, sentences, top_sentences
@@ -84,14 +87,27 @@ def fan_out(state: SummarizerState) -> list[Send] | str:
     return [Send("summarize_section", SectionInput(title=s.title, page=s.page, text=s.text[:6000], paper_title=paper.title)) for s in sections]
 
 
+_slots: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
+
+
+def section_slot() -> asyncio.Semaphore:
+    """Caps the map step's parallel LLM calls (one semaphore per event loop), so a
+    14-section paper doesn't fire 14 requests at once into a rate-limited provider."""
+    loop = asyncio.get_running_loop()
+    if loop not in _slots:
+        _slots[loop] = asyncio.Semaphore(max(1, get_settings().summary_concurrency))
+    return _slots[loop]
+
+
 async def summarize_section(s: SectionInput, config: RunnableConfig) -> dict:
-    result = await get_llm().structured(
-        SectionSummary,
-        [("system", f"Summarize one section of the paper \"{s['paper_title']}\" for a busy researcher. Keep numbers exact."),
-         ("user", f"Section: {s['title']} (page {s['page']})\n\n{s['text']}")],
-        fallback=lambda: offline_section(s),
-        config=config,
-    )
+    async with section_slot():
+        result = await get_llm().structured(
+            SectionSummary,
+            [("system", f"Summarize one section of the paper \"{s['paper_title']}\" for a busy researcher. Keep numbers exact."),
+             ("user", f"Section: {s['title']} (page {s['page']})\n\n{s['text']}")],
+            fallback=lambda: offline_section(s),
+            config=config,
+        )
     result.section, result.page = s["title"], s["page"]
     return {"section_summaries": [result.model_dump()]}
 

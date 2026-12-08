@@ -12,6 +12,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
+from dotenv import load_dotenv
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -24,7 +25,7 @@ class Settings(BaseSettings):
     # --- Models -----------------------------------------------------------
     # Main model: answers, explanations, scripts. Examples:
     #   anthropic:claude-sonnet-4-5   openai:gpt-4.1   google_genai:gemini-2.5-pro
-    #   groq:llama-3.3-70b-versatile  ollama:qwen3:14b  cerebras:llama-3.3-70b
+    #   groq:openai/gpt-oss-120b  ollama:qwen3:14b  cerebras:llama-3.3-70b
     model: str = "offline"
     # Fast model: routing, query rewriting, per-section map steps. Defaults to `model`.
     fast_model: str | None = None
@@ -33,6 +34,11 @@ class Settings(BaseSettings):
     # Optional embeddings for hybrid retrieval, e.g. "openai:text-embedding-3-small".
     # BM25 alone is used when unset.
     embeddings: str | None = None
+    # Provider-side retries (with backoff) before a call falls back to offline heuristics.
+    # Matters on rate-limited free tiers (e.g. Groq returns 429 with retry-after).
+    max_retries: int = 3
+    # Max parallel per-section LLM calls in the summarizer's map step (avoids 429 bursts).
+    summary_concurrency: int = 3
 
     # --- Storage ----------------------------------------------------------
     data_dir: Path = Path("./data")
@@ -75,4 +81,8 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    # Provider SDKs read their keys (GROQ_API_KEY, ANTHROPIC_API_KEY, ...) from the process
+    # environment, but pydantic-settings only reads PAPERPILOT_* fields from .env. Export the
+    # rest of .env too, without overriding variables that are really set (Docker, Render).
+    load_dotenv(".env", override=False)
     return Settings()

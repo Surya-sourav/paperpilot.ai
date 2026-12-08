@@ -70,11 +70,13 @@ class LLM:
     def _init(self, name: str):
         from langchain.chat_models import init_chat_model
 
-        return init_chat_model(
-            name,
-            temperature=self.settings.temperature,
-            max_tokens=self.settings.max_tokens,
-        )
+        kwargs: dict[str, Any] = {"temperature": self.settings.temperature, "max_tokens": self.settings.max_tokens}
+        try:
+            # Retry 429s / transient errors with the SDK's backoff before we fall back.
+            return init_chat_model(name, max_retries=self.settings.max_retries, **kwargs)
+        except (TypeError, ValueError) as exc:  # a provider class without `max_retries`
+            log.info("%s does not accept max_retries (%s); initialising without it", name, exc)
+            return init_chat_model(name, **kwargs)
 
     def model(self, fast: bool = False):
         if self.offline:
