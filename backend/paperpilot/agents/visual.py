@@ -135,7 +135,7 @@ def repair_mermaid(code: str) -> str:
         if not stripped or stripped.startswith(("%%", "classDef", "class ", "style ", "linkStyle", "click ", "subgraph", "end", "direction")):
             fixed.append(line)
             continue
-        line = _repair_flowchart_line(line, ids)
+        line = _repair_flowchart_line(line, ids).replace("\\n", "<br/>")  # literal \n in labels
         # A[Router (top-2)] -> A["Router (top-2)"]: unquoted labels with special characters break the parser.
         line = _UNQUOTED_SQUARE.sub(
             lambda m: f'{m.group(1)}["{m.group(2)}"]' if re.search(r"[()<>{}|#;:&,]", m.group(2)) else m.group(0), line

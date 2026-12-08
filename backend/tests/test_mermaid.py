@@ -30,3 +30,8 @@ def test_non_flowcharts_pass_through_and_garbage_is_rejected():
     seq = "sequenceDiagram\n  Alice->>Bob: \"hi\""
     assert sanitize_mermaid(seq) == seq
     assert sanitize_mermaid("not a diagram") is None
+
+
+def test_literal_newlines_in_labels_become_line_breaks():
+    out = sanitize_mermaid('flowchart TD\n  R["Router\\nTop-2"] --> E["Experts"]')
+    assert out.splitlines()[1].strip() == 'R["Router<br/>Top-2"] --> E["Experts"]'

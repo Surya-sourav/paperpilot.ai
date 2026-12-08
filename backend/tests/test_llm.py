@@ -90,3 +90,22 @@ def test_dotenv_provider_keys_reach_the_environment(tmp_path, monkeypatch):
     finally:
         monkeypatch.delenv("PAPERPILOT_TEST_ONLY_KEY", raising=False)
         config.get_settings.cache_clear()
+
+
+def test_groq_reasoning_models_hide_reasoning(monkeypatch):
+    from paperpilot.llm import provider_kwargs
+
+    assert provider_kwargs("groq:openai/gpt-oss-120b") == {"reasoning_format": "hidden"}
+    assert provider_kwargs("groq:llama-3.1-8b-instant") == {}
+    assert provider_kwargs("openai:gpt-4.1") == {}
+    seen = {}
+
+    def fake_init(name, **kwargs):
+        seen.update(kwargs)
+        return object()
+
+    import langchain.chat_models
+
+    monkeypatch.setattr(langchain.chat_models, "init_chat_model", fake_init)
+    llm_mod.LLM(Settings(model="groq:openai/gpt-oss-20b")).model()
+    assert seen["reasoning_format"] == "hidden"

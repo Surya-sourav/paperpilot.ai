@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AGENT_ID, PaperSummary, PilotState, pdfUrl } from "@/lib/api";
 import { ActivityStrip } from "./ActivityStrip";
 import { ArtifactRenderer } from "./ArtifactCard";
+import { ChatMarkdown } from "./cards/Markdown";
+import { PanelView } from "./Panel";
 import type { PdfViewerHandle, SelectionInfo } from "./PdfViewer";
 import { ThemeToggle } from "./ThemeToggle";
 import { PanelTab, Workspace, WorkspaceContext } from "./workspace";
@@ -29,6 +31,16 @@ const QUICK_ACTIONS: { label: string; command: string }[] = [
   { label: "Podcast", command: "/podcast Make a podcast episode" },
 ];
 
+const TABS: { id: PanelTab; label: string; count?: (s: PilotState) => number }[] = [
+  { id: "chat", label: "Chat" },
+  { id: "sources", label: "Sources", count: (s) => s.sources?.length || 0 },
+  { id: "citations", label: "Citations", count: (s) => s.citations?.items.length || 0 },
+  { id: "visuals", label: "Visuals", count: (s) => s.visuals?.length || 0 },
+  { id: "summary", label: "Summary", count: (s) => (s.summary ? 1 : 0) },
+  { id: "notes", label: "Notes", count: (s) => s.notes?.length || 0 },
+  { id: "podcast", label: "Podcast", count: (s) => (s.podcast ? 1 : 0) },
+];
+
 export function PaperWorkspace({ paper, onClose }: { paper: PaperSummary; onClose: () => void }) {
   const { agent } = useAgent({ agentId: AGENT_ID });
   const { copilotkit } = useCopilotKit();
@@ -40,7 +52,7 @@ export function PaperWorkspace({ paper, onClose }: { paper: PaperSummary; onClos
   const selectionRef = useRef<SelectionInfo | null>(null);
   selectionRef.current = selection;
   const pageRef = useRef(1);
-  const [, setTab] = useState<PanelTab>("chat");
+  const [tab, setTab] = useState<PanelTab>("chat");
   const [error, setError] = useState<string | null>(null);
 
   // A fresh shared state for this paper; its thread's artifacts come back from the checkpointer.
@@ -139,6 +151,23 @@ export function PaperWorkspace({ paper, onClose }: { paper: PaperSummary; onClos
           </section>
 
           <section className="agent-pane">
+            <nav className="tabs" role="tablist">
+              {TABS.map((t) => {
+                const n = t.count?.(state) ?? 0;
+                return (
+                  <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
+                    {t.label}
+                    {n > 0 && <span className="tab-count">{n}</span>}
+                  </button>
+                );
+              })}
+            </nav>
+            {tab !== "chat" && (
+              <div className="panel">
+                <PanelView tab={tab} state={state} paperTitle={paper.title} />
+              </div>
+            )}
+            <div className="chat-wrap" hidden={tab !== "chat"}>
             <div className="quick-actions">
               {QUICK_ACTIONS.map((a) => (
                 <button key={a.label} className="pill" disabled={running} onClick={() => send(a.command)}>
@@ -169,7 +198,9 @@ export function PaperWorkspace({ paper, onClose }: { paper: PaperSummary; onClos
               threadId={paper.id}
               className="chat"
               labels={{ chatInputPlaceholder: selection ? "Ask about your selection…  ( / to focus )" : "Ask anything about this paper…  ( / to focus )" }}
+              messageView={{ assistantMessage: { markdownRenderer: ChatMarkdown, toolbarVisible: false } }}
             />
+            </div>
           </section>
         </main>
       </div>

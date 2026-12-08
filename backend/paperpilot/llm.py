@@ -16,6 +16,7 @@ instead, so the app keeps working without an API key, and tests are deterministi
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable, Sequence
 from typing import Any, TypeVar
 
@@ -57,6 +58,19 @@ def _to_messages(messages: Sequence[MessageLike]) -> list[BaseMessage]:
     return out
 
 
+_GROQ_REASONING = re.compile(r"gpt-oss|qwen|deepseek|-r1|reason", re.I)
+
+
+def provider_kwargs(name: str) -> dict[str, Any]:
+    """Per-provider tweaks. Groq's reasoning models (gpt-oss, qwen3, deepseek-r1) stream
+    their chain of thought as separate reasoning chunks; the AG-UI bridge does not always
+    close those before the run ends ("Cannot send RUN_FINISHED while reasoning messages
+    are still active"), so we ask Groq to return the final answer only."""
+    if name.startswith("groq:") and _GROQ_REASONING.search(name):
+        return {"reasoning_format": "hidden"}
+    return {}
+
+
 class LLM:
     def __init__(self, settings: Settings | None = None):
         self.settings = settings or get_settings()
@@ -71,6 +85,7 @@ class LLM:
         from langchain.chat_models import init_chat_model
 
         kwargs: dict[str, Any] = {"temperature": self.settings.temperature, "max_tokens": self.settings.max_tokens}
+        kwargs.update(provider_kwargs(name))
         try:
             # Retry 429s / transient errors with the SDK's backoff before we fall back.
             return init_chat_model(name, max_retries=self.settings.max_retries, **kwargs)

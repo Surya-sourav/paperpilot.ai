@@ -41,23 +41,28 @@ async def _openai(text: str, speaker: str) -> bytes:
         return r.content
 
 
+TTS_CONCURRENCY = 6  # segments synthesized in parallel (order is preserved)
+
+
 async def synthesize(segments: list[dict]) -> bytes:
     provider = get_settings().tts_provider.lower()
     if provider == "none":
         raise TTSUnavailable("Text-to-speech is disabled (PAPERPILOT_TTS_PROVIDER=none)")
-    parts: list[bytes] = []
-    for seg in segments:
-        text, speaker = seg.get("text", "").strip(), seg.get("speaker", "Maya")
-        if not text:
-            continue
-        try:
-            if provider == "openai":
-                parts.append(await _openai(text, speaker))
-            else:
-                parts.append(await asyncio.to_thread(_gtts, text, speaker))
-        except TTSUnavailable:
-            raise
-        except Exception as exc:
-            raise TTSUnavailable(f"{provider} TTS failed: {exc}") from exc
+    work = [(s.get("text", "").strip(), s.get("speaker", "Maya")) for s in segments]
+    work = [(t, sp) for t, sp in work if t]
+    slots = asyncio.Semaphore(TTS_CONCURRENCY)
+
+    async def one(text: str, speaker: str) -> bytes:
+        async with slots:
+            try:
+                if provider == "openai":
+                    return await _openai(text, speaker)
+                return await asyncio.to_thread(_gtts, text, speaker)
+            except TTSUnavailable:
+                raise
+            except Exception as exc:
+                raise TTSUnavailable(f"{provider} TTS failed: {exc}") from exc
+
+    parts = await asyncio.gather(*(one(t, sp) for t, sp in work))
     # MP3 frames are self-delimiting, so concatenated files play back to back.
     return b"".join(parts)

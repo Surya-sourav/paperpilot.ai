@@ -69,7 +69,7 @@ async def podcaster(state: PaperPilotState, config: RunnableConfig) -> Command:
     return Command(
         goto="dispatch",
         update={
-            "messages": [AIMessage(f"🎙️ Your episode **{episode.title}** is ready (~{artifact['minutes']} min). Press play on the card to generate audio."),
+            "messages": [AIMessage(f"Your episode **{episode.title}** is ready (~{artifact['minutes']} min). Use **Generate audio** on the card to listen."),
                          *artifact_card("podcast", artifact["id"], episode.title)],
             "podcast": artifact,
             "activity": with_activity({"activity": activity}, "podcaster", "done", f"{len(episode.segments)} segments"),
