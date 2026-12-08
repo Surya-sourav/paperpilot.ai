@@ -1,0 +1,20 @@
+# Local one-command run of both services:  docker compose up --build
+# Then open http://localhost:3000
+services:
+  api:
+    build: ./backend
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      PAPERPILOT_CORS_ORIGINS: '["http://localhost:3000"]'
+    ports: ["8000:8000"]
+    volumes: ["paperpilot-data:/data"]
+  web:
+    build: ./frontend
+    environment:
+      BACKEND_URL: http://api:8000
+    ports: ["3000:3000"]
+    depends_on: [api]
+volumes:
+  paperpilot-data:

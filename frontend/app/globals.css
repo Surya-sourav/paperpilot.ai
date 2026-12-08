@@ -1,0 +1,28 @@
+:root { --ink: #1b1b2f; --accent: #4f46e5; --muted: #6b7280; --line: #e5e7eb; --bg: #fafafa; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: ui-sans-serif, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+button { cursor: pointer; border: 1px solid var(--line); background: white; border-radius: 8px; padding: 6px 10px; font: inherit; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.landing { max-width: 640px; margin: 12vh auto; text-align: center; }
+.landing h1 { font-size: 3rem; margin-bottom: .2rem; color: var(--accent); }
+.upload { display: inline-block; margin-top: 1.5rem; background: var(--accent); color: white; padding: 12px 22px; border-radius: 10px; cursor: pointer; }
+.library { list-style: none; padding: 0; margin-top: 2rem; text-align: left; }
+.library button { width: 100%; text-align: left; margin-bottom: 6px; }
+.error { color: #b91c1c; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(380px, .9fr); height: 100vh; }
+.pdf-pane { display: flex; flex-direction: column; border-right: 1px solid var(--line); min-height: 0; }
+.pdf-pane header { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.pdf-pane iframe { flex: 1; border: 0; width: 100%; }
+.pdf-pane textarea { height: 90px; border: 0; border-top: 1px solid var(--line); padding: 10px; font: inherit; resize: vertical; }
+.agent-pane { display: flex; flex-direction: column; min-height: 0; }
+.activity { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; min-height: 36px; border-bottom: 1px solid var(--line); }
+.chip { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #eef2ff; color: var(--accent); }
+.chip.running { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .5; } }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.chat { flex: 1; min-height: 0; }
+.artifact-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: white; margin: 6px 0; }
+.artifact-kind { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.artifact-title { font-weight: 600; margin: 2px 0 6px; }
+.artifact-card ul { margin: 0; padding-left: 18px; }
+.artifact-card pre { white-space: pre-wrap; font-size: 12px; }

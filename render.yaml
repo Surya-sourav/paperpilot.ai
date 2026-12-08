@@ -1,0 +1,51 @@
+# Render Blueprint: deploys the API and the web app from this repo in one go.
+# Render dashboard -> New -> Blueprint -> pick this repo + branch -> fill the prompted values.
+services:
+  - type: web
+    name: paperpilot-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free            # use "starter" or higher to attach the disk below
+    region: oregon
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PAPERPILOT_MODEL          # "offline" works with no key; e.g. anthropic:claude-sonnet-4-5
+        value: offline
+      - key: PAPERPILOT_FAST_MODEL     # optional cheaper model for routing/map steps
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SEMANTIC_SCHOLAR_API_KEY  # optional; works without (shared, throttled pool)
+        sync: false
+      - key: PAPERPILOT_CONTACT_EMAIL  # optional; faster Crossref "polite pool"
+        sync: false
+      - key: PAPERPILOT_CORS_ORIGINS   # JSON list; your frontend URL
+        value: '["https://paperpilot-web.onrender.com"]'
+    # Persistent storage for uploaded papers and chat memory (not available on the free plan):
+    # disk:
+    #   name: paperpilot-data
+    #   mountPath: /data
+    #   sizeGB: 5
+
+  - type: web
+    name: paperpilot-web
+    runtime: docker
+    rootDir: frontend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: BACKEND_URL               # public URL of paperpilot-api, e.g. https://paperpilot-api.onrender.com
+        sync: false
