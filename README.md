@@ -79,15 +79,53 @@ Run the tests: `cd backend && pytest` (offline, no network needed; scholarly API
 | `PAPERPILOT_DATA_DIR` | `./data` | Uploaded papers + `threads.sqlite` conversation memory |
 | `PAPERPILOT_CORS_ORIGINS` | `["http://localhost:3000"]` | JSON list of allowed browser origins |
 
+Also: `PAPERPILOT_MAX_RETRIES` (default 3) and `PAPERPILOT_SUMMARY_CONCURRENCY` (default 3).
+
 Frontend: only `BACKEND_URL` (read at runtime by the Next.js API routes).
 
 ## Deploy to Render (one Blueprint, two services)
 
-1. Push this branch to GitHub.
-2. Render dashboard → **New → Blueprint** → select the repo and the `v2-langgraph` branch. Render reads [`render.yaml`](render.yaml) and creates `paperpilot-api` and `paperpilot-web`, both built from their Dockerfiles.
-3. When prompted, set `BACKEND_URL` on **paperpilot-web** to the API's public URL (e.g. `https://paperpilot-api.onrender.com`; check the exact URL on the API service page) and any API keys you use on **paperpilot-api**. Leave `PAPERPILOT_MODEL=offline` until you pick a model.
-4. If your web URL differs from `https://paperpilot-web.onrender.com`, update `PAPERPILOT_CORS_ORIGINS` on the API.
-5. Free plan notes: services sleep after inactivity (first request takes ~1 min), and storage is ephemeral, so uploaded papers and chat memory reset on redeploy. For persistence, switch the API to a paid plan and uncomment the `disk` block in `render.yaml`.
+[`render.yaml`](render.yaml) creates two Docker web services from this repo: **paperpilot-api** (FastAPI, `rootDir: backend`) and **paperpilot-web** (Next.js, `rootDir: frontend`). The browser only talks to the web service, which proxies REST and agent traffic to the API server-side.
+
+1. Push the branch: `git push origin v2-langgraph`.
+2. Render dashboard → **New → Blueprint** → connect the GitHub repo → branch **`v2-langgraph`** → Render reads `render.yaml`.
+3. Fill in the prompted values (below) → **Apply**. Both images build (~5–8 min the first time).
+4. Open the **paperpilot-api** service and copy its public URL (e.g. `https://paperpilot-api.onrender.com`; Render may add a suffix). Check `https://<api-url>/api/health` returns `"offline": false`.
+5. On **paperpilot-web → Environment**, set `BACKEND_URL` to that URL (no trailing slash) → **Save, rebuild and deploy** (it is read at runtime, so a plain restart is enough when only the URL changes).
+6. Open the web URL and smoke-test: upload a PDF, ask a question, `/cite`, **Diagram the method**, **Podcast** → *Generate audio*, Magic Select → Notes → *Export PDF*.
+
+### Environment variables on Render
+
+**paperpilot-api**
+
+| Variable | Value | Notes |
+|---|---|---|
+| `PAPERPILOT_MODEL` | `groq:openai/gpt-oss-120b` | Preset by the Blueprint. `offline` runs with no key. |
+| `PAPERPILOT_FAST_MODEL` | `groq:openai/gpt-oss-20b` | Preset. Routing, citation triage, per-section summaries. |
+| `GROQ_API_KEY` | your Groq key | **Required** (prompted). Without it every call falls back to offline heuristics. |
+| `PAPERPILOT_CORS_ORIGINS` | `["https://paperpilot-web.onrender.com"]` | JSON list; set it to your actual web URL if Render gave it a suffix. |
+| `SEMANTIC_SCHOLAR_API_KEY` | optional | Without it Semantic Scholar is throttled and Crossref/arXiv take over. |
+| `PAPERPILOT_CONTACT_EMAIL` | optional | Crossref's faster "polite pool". |
+
+`PAPERPILOT_DATA_DIR=/data` and `PORT` are set by the Dockerfile / Render.
+
+**paperpilot-web**
+
+| Variable | Value |
+|---|---|
+| `BACKEND_URL` | the API's public URL, e.g. `https://paperpilot-api.onrender.com` |
+
+Free-plan notes: services sleep after ~15 min idle (the first request then takes ~1 min while both wake up, so open the API health URL first before a demo), and storage is ephemeral: uploaded papers and chat memory reset on every deploy/restart. For persistence, move the API to a paid plan and uncomment the `disk` block in `render.yaml`.
+
+Groq free tier: ~30 requests/min and a few thousand tokens/min on `gpt-oss-120b`. Calls retry with backoff (`PAPERPILOT_MAX_RETRIES`, default 3) and the summarizer's map step is capped at 3 parallel calls (`PAPERPILOT_SUMMARY_CONCURRENCY`). If a call still fails, that step quietly uses its offline fallback; look for `using fallback` in the API logs.
+
+## Known issues
+
+- **Threads from before the reasoning fix**: chats created while Groq's streamed reasoning was enabled replay an unclosed reasoning message on reload, which logs `Cannot send 'RUN_FINISHED' while reasoning messages are still active` in the browser console. New threads are not affected; re-uploading a different paper (or clearing `data/threads.sqlite` locally) starts clean.
+- **Source chips in older answers** point to the *latest* answer's sources (the backend keeps one `sources` list per thread), so `[S2]` in an earlier reply may jump to a different passage.
+- **Single-instance storage**: papers and threads live on the API's local disk (SQLite checkpointer), so run one API instance; see the optional follow-ups in `CLAUDE.md` for Postgres/object storage.
+- **Scanned PDFs** without a text layer can't be selected or searched (no OCR yet).
+- `docker compose up --build` was not re-verified locally in the last pass (Docker Desktop was paused); both Dockerfiles are unchanged apart from dependencies.
 
 ## Project layout
 
@@ -112,4 +150,4 @@ CLAUDE.md                build spec / task list for Claude Code
 
 ## Roadmap
 
-The backend is complete and tested. The frontend is a working skeleton (upload, PDF view, chat with the agent team, quick actions, live agent activity, basic artifact cards). The remaining UI work is specified task by task, with acceptance criteria, in [`CLAUDE.md`](CLAUDE.md).
+Done: backend + tests; PDF viewer with selection toolbar and page-jump/highlight; rich cards (Mermaid, concept cards, stepper, charts, summary, citations, podcast player, notes); workspace tabs and notebook with PDF/.md export; live plan/activity strip; library with drag-and-drop; per-paper history reload; light/dark themes. Remaining polish is tracked in [`CLAUDE.md`](CLAUDE.md).

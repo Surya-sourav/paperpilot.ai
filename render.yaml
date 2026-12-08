@@ -12,17 +12,13 @@ services:
     healthCheckPath: /api/health
     autoDeployTrigger: commit
     envVars:
-      - key: PAPERPILOT_MODEL          # "offline" works with no key; e.g. groq:openai/gpt-oss-120b (+ GROQ_API_KEY)
-        value: offline
-      - key: PAPERPILOT_FAST_MODEL     # optional cheaper model for routing/map steps, e.g. groq:openai/gpt-oss-20b
-        sync: false
-      - key: ANTHROPIC_API_KEY
-        sync: false
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: GOOGLE_API_KEY
-        sync: false
-      - key: GROQ_API_KEY
+      - key: PAPERPILOT_MODEL          # any LangChain provider:model; "offline" runs with no key (extractive heuristics)
+        value: groq:openai/gpt-oss-120b
+      - key: PAPERPILOT_FAST_MODEL     # cheaper model for routing, citations triage and per-section summaries
+        value: groq:openai/gpt-oss-20b
+      # Switching provider? Change PAPERPILOT_MODEL and add that provider's key
+      # (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY) in the dashboard.
+      - key: GROQ_API_KEY              # required for the Groq models above (prompted on first deploy)
         sync: false
       - key: SEMANTIC_SCHOLAR_API_KEY  # optional; works without (shared, throttled pool)
         sync: false
