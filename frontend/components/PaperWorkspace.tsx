@@ -5,7 +5,7 @@
 import { CopilotChat, useAgent, useCopilotKit } from "@copilotkit/react-core/v2";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AGENT_ID, PaperSummary, PilotState, pdfUrl } from "@/lib/api";
+import { AGENT_ID, PaperSummary, PilotState, getThread, pdfUrl } from "@/lib/api";
 import { ActivityStrip } from "./ActivityStrip";
 import { ArtifactRenderer } from "./ArtifactCard";
 import { ChatMarkdown } from "./cards/Markdown";
@@ -55,9 +55,23 @@ export function PaperWorkspace({ paper, onClose }: { paper: PaperSummary; onClos
   const [tab, setTab] = useState<PanelTab>("chat");
   const [error, setError] = useState<string | null>(null);
 
-  // A fresh shared state for this paper; its thread's artifacts come back from the checkpointer.
+  // A fresh shared state for this paper, then restore its saved thread (conversation +
+  // artifacts) from the backend checkpointer if the chat runtime had nothing to replay.
   useEffect(() => {
     agent.setState({ paper_id: paper.id, selection: null, current_page: 1 });
+    let cancelled = false;
+    const restore = async () => {
+      const saved = await getThread(paper.id);
+      if (cancelled || !saved || !saved.messages.length) return;
+      await new Promise((r) => setTimeout(r, 600)); // let the chat's own connect/replay land first
+      if (cancelled || agent.isRunning || agent.messages.length > 0) return;
+      agent.setMessages(saved.messages);
+      agent.setState({ ...saved.state, paper_id: paper.id, selection: null, current_page: 1 });
+    };
+    restore();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paper.id]);
 

@@ -10,7 +10,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 
 import markdown as md
 import pymupdf as fitz
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
@@ -47,10 +47,12 @@ def register_agent(app: FastAPI, checkpointer) -> None:
     from ag_ui_langgraph import add_langgraph_fastapi_endpoint
     from copilotkit import LangGraphAGUIAgent
 
+    graph = build_graph(checkpointer)
+    app.state.graph = graph  # read by GET /api/threads/{id} (history restore)
     agent = LangGraphAGUIAgent(
         name=AGENT_NAME,
         description="PaperPilot: a supervisor with reader, citation, visual, summary, notes and podcast sub-agents.",
-        graph=build_graph(checkpointer),
+        graph=graph,
         emit_raw_events=False,  # keep events small; state carries the artifacts
     )
     add_langgraph_fastapi_endpoint(app, agent, "/agent")
@@ -121,6 +123,29 @@ def get_pdf(paper_id: str):
         return FileResponse(get_store().pdf_path(paper_id), media_type="application/pdf")
     except PaperNotFound:
         raise HTTPException(404, "Paper not found") from None
+
+
+ARTIFACT_KEYS = ("paper_id", "activity", "sources", "citations", "visuals", "summary", "notes", "podcast")
+
+
+@app.get("/api/threads/{thread_id}")
+async def get_thread(thread_id: str, request: Request):
+    """A thread's saved conversation (AG-UI messages) and artifacts, from the LangGraph
+    checkpointer. The browser uses it to restore a paper's chat after a reload, since the
+    CopilotKit runtime only replays runs it still holds in memory."""
+    from ag_ui_langgraph.utils import langchain_messages_to_agui
+
+    graph = getattr(request.app.state, "graph", None)
+    if graph is None:
+        raise HTTPException(503, "Agent not ready")
+    snapshot = await graph.aget_state({"configurable": {"thread_id": thread_id}})
+    values = snapshot.values or {}
+    messages = [
+        m.model_dump(by_alias=True, exclude_none=True, mode="json")
+        for m in langchain_messages_to_agui(values.get("messages") or [])
+        if m.role in ("user", "assistant", "tool")  # streamed reasoning is not replayed
+    ]
+    return {"thread_id": thread_id, "messages": messages, "state": {k: values.get(k) for k in ARTIFACT_KEYS if values.get(k) is not None}}
 
 
 class AudioRequest(BaseModel):

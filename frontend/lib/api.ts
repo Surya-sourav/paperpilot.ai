@@ -162,3 +162,15 @@ export async function getPaper(id: string): Promise<PaperSummary | null> {
     return null;
   }
 }
+
+export type SavedThread = { thread_id: string; messages: any[]; state: Partial<PilotState> };
+
+/** A paper's saved conversation + artifacts from the backend checkpointer (thread = paper id). */
+export async function getThread(id: string): Promise<SavedThread | null> {
+  try {
+    const res = await fetch(`${API}/threads/${encodeURIComponent(id)}`, { cache: "no-store" });
+    return res.ok ? res.json() : null;
+  } catch {
+    return null;
+  }
+}

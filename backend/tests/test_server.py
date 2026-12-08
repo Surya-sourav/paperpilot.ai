@@ -30,3 +30,13 @@ def test_api_and_agent_stream(store, sample_pdf):
         assert any(tc["function"]["name"] == "show_artifact" for m in snap for tc in (m.get("toolCalls") or []))
         state = [e for e in events if e["type"] == "STATE_SNAPSHOT"][-1]["snapshot"]
         assert state["summary"]["tldr"]
+
+        # History restore: the checkpointed thread comes back as AG-UI messages + artifacts.
+        thread = client.get(f"/api/threads/{pid}").json()
+        roles = [m["role"] for m in thread["messages"]]
+        assert roles[0] == "user" and thread["messages"][0]["content"] == "/summarize"
+        assert "assistant" in roles and "tool" in roles
+        call = next(tc for m in thread["messages"] for tc in (m.get("toolCalls") or []))
+        assert call["function"]["name"] == "show_artifact"
+        assert thread["state"]["summary"]["tldr"] and thread["state"]["paper_id"] == pid
+        assert client.get("/api/threads/unknown-thread").json()["messages"] == []
