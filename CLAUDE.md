@@ -56,6 +56,7 @@ Upgrade `components/ArtifactCard.tsx`; reuse the same components in the panel.
 
 ### 6. Library & threads
 - Landing page lists uploaded papers (`GET /api/backend/papers`) with title, pages, references count; upload with drag-and-drop and progress; open a paper → `threadId = paper.id` so earlier chat history reloads.
+- History reload uses the LangGraph checkpointer (thread = paper id). If you also want CopilotKit's thread list endpoints, configure `identifyUser` (or `threads: { access: "open" }` for single-user demos) on `CopilotRuntime` in `app/api/copilotkit/[[...slug]]/route.ts`; until then `GET /threads` returns 403 (harmless).
 - **Done when:** reloading the browser and reopening a paper shows the previous conversation.
 
 ### 7. Polish & deploy
